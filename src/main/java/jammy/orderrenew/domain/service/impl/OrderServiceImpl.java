@@ -253,8 +253,14 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public void orderFail(String orderCode) {
 
-        OrderEntity orderEntity = orderRepository.findByOrderCode(orderCode)
+        OrderEntity orderEntity = orderRepository.findByOrderCodeWithLock(orderCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
+
+        // CREATED 상태 아니면 동작 안함
+        if (orderEntity.getStatus() != OrderStatus.CREATED) {
+            log.info("결제 실패 처리 생략 (이미 처리된 주문). orderCode={}, status={}", orderCode, orderEntity.getStatus());
+            return;
+        }
 
         orderEntity.setStatus(OrderStatus.PAYMENT_FAILED);
 
