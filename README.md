@@ -38,7 +38,7 @@
 - 주문 생성 → 결제 → 결제 후처리 3단계 주문 흐름
 - Redis 재고 선차감으로 초과 판매 방지 (단건 · 다건 Lua Script)
 - 판매자별 정산금을 Redis에 임시 저장 후 결제 성공 시 DB 저장
-- 결제 성공 시 Kafka로 상품 서비스에 재고 갱신 이벤트 발행 (커밋 이후 발행)
+- 결제 성공 시 재고 갱신 이벤트를 Outbox 테이블에 함께 저장하고, 스케줄러가 Kafka로 발행 (발행 실패 시 재시도)
 
 **장바구니**
 - Redis Hash 기반 장바구니 담기 · 수량 변경 · 조회 · 삭제 (TTL 30일)
@@ -68,6 +68,7 @@
 | 2026.11.03 | 주문 | 다건 주문 재고 차감을 상품별 DECR + 보상 롤백에서 하나의 Lua Script로 변경 | 상품 10개 주문 TPS 4,403 → 13,897 (약 3.2배), 초과 판매 0 유지 | [#1](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/1) · [#2](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/2) |
 | 2026.11.25 | 주문 | 결제 후처리 중복 호출 시 비관적 락으로 정산 중복 저장 방지 | 동시 10회 호출 시 정산 10건 → 1건 | [#3](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/3) · [#4](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/4) |
 | 2026.11.27 | 주문 | 결제 실패 처리에 비관적 락과 상태 검증을 추가해 중복 호출 시 재고 중복 복구 방지 | 중복 호출 시에도 재고 1회만 복구, 결제 완료 주문에 대한 실패 요청 무시 | - |
+| 2026.11.30 | 주문 | 재고 이벤트 발행을 커밋 후 직접 전송에서 Outbox 패턴(폴링 발행)으로 변경 | Kafka 장애 중 발생한 이벤트를 보존 후 복구 시 재발행, 롤백 시 발행 안 됨 | [#5](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/5) · [#6](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/6) |
 
 ### 개선 예정
 - 주문
@@ -76,7 +77,7 @@
     - [x] 중복 호출 시 정산 중복 저장 방지 (비관적 락) [#3](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/3)
     - [x] 결제 실패 처리 중복 호출 시 재고 중복 복구 방지
     - [ ] 결제 후처리 실패 건 재처리 (SAGA 도입 시 함께 구현)
-  - [ ] Outbox 패턴으로 이벤트 발행 실패 · 유실 방지
+  - [x] Outbox 패턴으로 이벤트 발행 실패 · 유실 방지 [#5](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/5)
 - 테스트
   - [ ] (JUnit5) 비즈니스 로직 테스트
   - [x] (k6) 다건 주문(장바구니) [#2](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/2)
@@ -106,4 +107,11 @@
 
 #### Database & Cache
 ![MariaDB](https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-
+![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+
+#### Messaging
+![Kafka](https://img.shields.io/badge/Kafka-231F20?style=for-the-badge&logo=apache-kafka&logoColor=white)
+
+#### Infra & Test
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![k6](https://img.shields.io/badge/k6-7D64FF?style=for-the-badge&logo=k6&logoColor=white)
