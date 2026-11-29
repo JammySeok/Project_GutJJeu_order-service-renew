@@ -62,18 +62,20 @@
 | 부하 테스트 | DB 비관적 락 방식의 재고 차감을 비교용으로 추가하고, k6 스크립트와 결과를 `loadtest/`에 정리 |
 
 ### 개선 내역
+
 | 날짜 | 구분 | 개선 내용 | 결과 | 상세 |
 |---|---|---|---|---|
 | 2026.11.03 | 주문 | 다건 주문 재고 차감을 상품별 DECR + 보상 롤백에서 하나의 Lua Script로 변경 | 상품 10개 주문 TPS 4,403 → 13,897 (약 3.2배), 초과 판매 0 유지 | [#1](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/1) · [#2](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/2) |
 | 2026.11.25 | 주문 | 결제 후처리 중복 호출 시 비관적 락으로 정산 중복 저장 방지 | 동시 10회 호출 시 정산 10건 → 1건 | [#3](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/3) · [#4](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/4) |
+| 2026.11.27 | 주문 | 결제 실패 처리에 비관적 락과 상태 검증을 추가해 중복 호출 시 재고 중복 복구 방지 | 중복 호출 시에도 재고 1회만 복구, 결제 완료 주문에 대한 실패 요청 무시 | - |
 
 ### 개선 예정
 - 주문
   - [x] 다건 주문 재고 차감을 하나의 Lua Script로 개선 [#1](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/1)
   - [ ] 결제 후처리(주문 서비스) 실패 시 재시도 및 실패 건 재처리
     - [x] 중복 호출 시 정산 중복 저장 방지 (비관적 락) [#3](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/3)
-    - [ ] 결제 실패 처리 중복 호출 시 재고 중복 복구 방지
-    - [ ] 결제 후처리 실패 건 기록 및 재처리 스케줄러
+    - [x] 결제 실패 처리 중복 호출 시 재고 중복 복구 방지
+    - [ ] 결제 후처리 실패 건 재처리 (SAGA 도입 시 함께 구현)
   - [ ] Outbox 패턴으로 이벤트 발행 실패 · 유실 방지
 - 테스트
   - [ ] (JUnit5) 비즈니스 로직 테스트
@@ -86,6 +88,8 @@
   - [ ] 다중 인스턴스 환경에서 스케줄러 중복 실행 방지
 - 멱등성
   - [ ] Idempotency-Key로 중복 주문 생성 요청 차단
+- MSA
+  - [ ] 결제 서비스 재도입 후 결제 흐름을 Kafka 기반 SAGA 패턴으로 재구성
 
 
 ---
@@ -102,11 +106,4 @@
 
 #### Database & Cache
 ![MariaDB](https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white)
-
-#### Messaging
-![Kafka](https://img.shields.io/badge/Kafka-231F20?style=for-the-badge&logo=apache-kafka&logoColor=white)
-
-#### Infra & Test
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![k6](https://img.shields.io/badge/k6-7D64FF?style=for-the-badge&logo=k6&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-
