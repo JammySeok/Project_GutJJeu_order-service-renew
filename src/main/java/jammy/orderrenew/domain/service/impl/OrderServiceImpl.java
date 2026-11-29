@@ -1,12 +1,9 @@
 package jammy.orderrenew.domain.service.impl;
 
 import jammy.orderrenew.domain.client.ProductClient;
-import jammy.orderrenew.global.exception.BusinessException;
-import jammy.orderrenew.global.exception.ErrorCode;
 import jammy.orderrenew.domain.model.dto.ItemInfo;
 import jammy.orderrenew.domain.model.dto.ProductInfo;
 import jammy.orderrenew.domain.model.dto.UserInfo;
-import jammy.orderrenew.domain.model.dto.event.StockUpdateEvent;
 import jammy.orderrenew.domain.model.dto.event.StockUpdateMsg;
 import jammy.orderrenew.domain.model.dto.request.ClientProductReq;
 import jammy.orderrenew.domain.model.dto.request.OrderReq;
@@ -15,17 +12,17 @@ import jammy.orderrenew.domain.model.dto.response.OrderItemRes;
 import jammy.orderrenew.domain.model.dto.response.OrderRes;
 import jammy.orderrenew.domain.model.entity.OrderEntity;
 import jammy.orderrenew.domain.model.entity.OrderItemEntity;
+import jammy.orderrenew.domain.model.entity.OutboxEventEntity;
 import jammy.orderrenew.domain.model.enums.OrderStatus;
 import jammy.orderrenew.domain.model.enums.OrderType;
 import jammy.orderrenew.domain.repository.OrderItemJpaRepository;
 import jammy.orderrenew.domain.repository.OrderJpaRepository;
-import jammy.orderrenew.domain.service.CartService;
-import jammy.orderrenew.domain.service.DeductStockService;
-import jammy.orderrenew.domain.service.OrderService;
-import jammy.orderrenew.domain.service.SettlementService;
+import jammy.orderrenew.domain.repository.OutboxEventRepository;
+import jammy.orderrenew.domain.service.*;
+import jammy.orderrenew.global.exception.BusinessException;
+import jammy.orderrenew.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -47,11 +44,11 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderJpaRepository orderRepository;
     private final OrderItemJpaRepository orderItemRepository;
+    private final OutboxEventRepository outboxEventRepository;
     private final SettlementService settlementService;
 
     private final CartService cartService;
     private final DeductStockService deductStockService;
-    private final ApplicationEventPublisher eventPublisher;
 
     private final ProductClient productClient;
 
@@ -234,7 +231,7 @@ public class OrderServiceImpl implements OrderService {
 
         processSettlement(orderCode, paymentIdx, itemEntities);
 
-        // Kafka 이벤트 발행 (Product Service DB 재고 차감용)
+        // 재고 이벤트 Outbox 저장 (Product Service DB 재고 차감용)
         for (OrderItemEntity item : itemEntities) {
             StockUpdateMsg msg = new StockUpdateMsg(
                     UUID.randomUUID().toString(),
@@ -242,7 +239,15 @@ public class OrderServiceImpl implements OrderService {
                     item.getOptionCode(),
                     (long) item.getQuantity()
             );
-            eventPublisher.publishEvent(new StockUpdateEvent(msg));
+
+            // 바로 Kafka 이벤트 보내지 않고, OutBoxEvent 테이블에 저장
+            OutboxEventEntity outbox = OutboxEventEntity.builder()
+                    .msgCode(msg.msgCode())
+                    .topic(KafkaService.STOCK_UPDATE_TOPIC)
+                    .msgKey(msg.productCode())
+                    .payload(objectMapper.writeValueAsString(msg))
+                    .build();
+            outboxEventRepository.save(outbox);
         }
     }
 
@@ -308,10 +313,8 @@ public class OrderServiceImpl implements OrderService {
         try {
             Object redisValue = redisTemplate.opsForValue().get(key);
             if (redisValue != null) {
-                log.info("************레디스 정산금 조회 전************");
                 String jsonStr = String.valueOf(redisValue);
                 settlementMap = objectMapper.readValue(jsonStr, new TypeReference<Map<Long, BigDecimal>>() {});
-                log.info("************레디스 정산금 조회 완료: {}************", settlementMap);
             }
         } catch (Exception e) {
             log.info("Redis 정산 정보 조회/파싱 실패: {}", orderCode, e);
@@ -326,11 +329,9 @@ public class OrderServiceImpl implements OrderService {
 
         // 정산 서비스 호출
         if (!settlementMap.isEmpty()) {
-            log.info("************정산금 생성 메서드 진입************");
             settlementService.createSettlement(paymentIdx, settlementMap);
             // 처리 후 Redis 키 삭제
             redisTemplate.delete(key);
-            log.info("************정산금 redis 삭제 완료************");
         }
     }
 

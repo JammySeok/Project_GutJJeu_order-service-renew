@@ -1,8 +1,8 @@
 package jammy.orderrenew.domain.service;
 
-import jammy.orderrenew.domain.model.dto.event.StockUpdateMsg;
-
 public interface KafkaService {
-    void sendStockUpdate(StockUpdateMsg stockUpdateMsg);
 
+    String STOCK_UPDATE_TOPIC = "product-stock-update";
+
+    void send(String topic, String key, Object message);
 }

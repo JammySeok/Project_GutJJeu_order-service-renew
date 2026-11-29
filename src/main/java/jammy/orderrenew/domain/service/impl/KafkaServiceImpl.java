@@ -1,25 +1,34 @@
 package jammy.orderrenew.domain.service.impl;
 
-import jammy.orderrenew.domain.model.dto.event.StockUpdateMsg;
 import jammy.orderrenew.domain.service.KafkaService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
-@Slf4j
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
 @Service
 @RequiredArgsConstructor
 public class KafkaServiceImpl implements KafkaService {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
-    private static final String TOPIC = "product-stock-update";  // topic
 
-    public void sendStockUpdate(StockUpdateMsg message) {
-        log.info("Kafka 메시지 발행 시작: {}", message);
+    private static final long SEND_TIMEOUT_SECONDS = 5;
 
-        // send(토픽, 키, 메시지)
-        // 키를 productCode로 주면, 같은 상품은 같은 파티션으로 가서 순서가 보장
-        kafkaTemplate.send(TOPIC, message.productCode(), message);
+    @Override
+    public void send(String topic, String key, Object message) {
+        try {
+            kafkaTemplate.send(topic, key, message).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Kafka 발행 중단. topic=" + topic, e);
+
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IllegalStateException("Kafka 발행 실패. topic=" + topic, e);
+
+        }
     }
 }

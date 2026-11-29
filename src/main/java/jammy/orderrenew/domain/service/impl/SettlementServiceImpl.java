@@ -36,10 +36,7 @@ public class SettlementServiceImpl implements SettlementService {
 
         List<SettlementHistoryEntity> settlementList = new ArrayList<>();
 
-        int temp = 1;
-        log.info("************정산금 엔티티 세팅 전************");
         for (Map.Entry<Long, BigDecimal> entry : sellerSettlementMap.entrySet()) {
-            log.info("************{}번째 세팅************", temp++);
             settlementList.add(SettlementHistoryEntity.builder()
                     .sellerIdx(entry.getKey())
                     .paymentIdx(paymentIdx)
@@ -48,21 +45,16 @@ public class SettlementServiceImpl implements SettlementService {
                     .build());
         }
 
-
-        log.info("************정산금 엔티티 저장 전************");
         settlementRepository.saveAll(settlementList);
-        log.info("************정산금 엔티티 저장 완료************");
 
         /*
          * 실제 정산 DB 에 저장되었는지
          */
-        log.info("========== [정산 로그] DB 저장 (SettlementHistory) ==========");
         log.info("결제번호(PaymentIdx): {}", paymentIdx);
         for (SettlementHistoryEntity entity : settlementList) {
             log.info(" - [저장] 판매자: {}, 타입: {}, 금액: {}",
                     entity.getSellerIdx(), entity.getType(), entity.getAmount());
         }
-        log.info("==============================================================");
     }
 
     @Override

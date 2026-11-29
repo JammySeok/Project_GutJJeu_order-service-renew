@@ -15,11 +15,11 @@ spring:
     password: root
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
-      maximum-pool-size: 20          # 비관적 락과 Lua 비교 시 동일하게 고정
+      maximum-pool-size: 20  # 비관적 락과 Lua 비교 시 동일하게 고정
 
   jpa:
     hibernate:
-      ddl-auto: create               # 기동할 때마다 테이블 새로 생성 (테스트용)
+      ddl-auto: create  # 기동할 때마다 테이블 새로 생성 (테스트용)
     show-sql: false
     properties:
       hibernate:
@@ -29,7 +29,15 @@ spring:
     bootstrap-servers: localhost:9092
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      # 스레드를 최대 얼마나 붙잡아 둘 수 있는지
+      properties:
+        max.block.ms: 5000  # 5초
+
+  task:
+    scheduling:
+      pool:
+        size: 4
 
   profiles:
     active: loadtest
