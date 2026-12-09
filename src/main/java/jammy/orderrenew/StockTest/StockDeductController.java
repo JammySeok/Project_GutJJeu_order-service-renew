@@ -1,8 +1,8 @@
 package jammy.orderrenew.StockTest;
 
-import jammy.orderrenew.domain.model.dto.ProductInfo;
-import jammy.orderrenew.domain.model.dto.RemainStockInfo;
-import jammy.orderrenew.domain.service.impl.DeductStockServiceImpl;
+import jammy.orderrenew.domain.order.model.dto.ProductInfo;
+import jammy.orderrenew.domain.order.model.dto.RemainStockInfo;
+import jammy.orderrenew.domain.order.service.impl.DeductStockServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
