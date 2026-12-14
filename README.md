@@ -39,6 +39,7 @@
 - Redis 재고 선차감으로 초과 판매 방지 (단건 · 다건 Lua Script)
 - 판매자별 정산금을 Redis에 임시 저장 후 결제 성공 시 DB 저장
 - 결제 성공 시 재고 갱신 이벤트를 Outbox 테이블에 함께 저장하고, 스케줄러가 Kafka로 발행 (발행 실패 시 재시도)
+- Idempotency-Key(Redis SET NX)로 같은 주문 요청의 중복 생성 차단 (처리 중이면 409, 완료된 요청이면 기존 응답 재반환)
 
 **장바구니**
 - Redis Hash 기반 장바구니 담기 · 수량 변경 · 조회 · 삭제 (TTL 30일)
@@ -60,6 +61,7 @@
 | 범위 정리 | 원본에서 다른 팀원이 담당한 정산 배치(Spring Batch) 제외 |
 | 테스트 환경 | `loadtest` 프로필에서 상품 서비스 대신 Stub 클라이언트를 사용하도록 구성, MariaDB는 Docker Compose로 실행 |
 | 부하 테스트 | DB 비관적 락 방식의 재고 차감을 비교용으로 추가하고, k6 스크립트와 결과를 `loadtest/`에 정리 |
+| 패키지 구조 | 계층별 단일 패키지에서 `order`(주문 기능) / `common`(공통 설정 · Outbox)으로 분리 |
 
 ### 개선 내역
 
@@ -69,6 +71,7 @@
 | 2026.11.25 | 주문 | 결제 후처리 중복 호출 시 비관적 락으로 정산 중복 저장 방지 | 동시 10회 호출 시 정산 10건 → 1건 | [#3](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/3) · [#4](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/4) |
 | 2026.11.27 | 주문 | 결제 실패 처리에 비관적 락과 상태 검증을 추가해 중복 호출 시 재고 중복 복구 방지 | 중복 호출 시에도 재고 1회만 복구, 결제 완료 주문에 대한 실패 요청 무시 | - |
 | 2026.11.30 | 주문 | 재고 이벤트 발행을 커밋 후 직접 전송에서 Outbox 패턴(폴링 발행)으로 변경 | Kafka 장애 중 발생한 이벤트를 보존 후 복구 시 재발행, 롤백 시 발행 안 됨 | [#5](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/5) · [#6](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/6) |
+| 2026.12.14 | 주문 | 주문 생성 API에 Idempotency-Key(Redis SET NX)를 적용해 중복 주문 요청 차단 | 같은 키 동시 10회 요청 시 주문 10건 → 1건, 재고 차감 10 → 1 | [#7](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/7) · [#8](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/8) |
 
 ### 개선 예정
 - 주문
@@ -83,12 +86,13 @@
   - [x] (k6) 다건 주문(장바구니) [#2](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/2)
   - [x] (k6) 다건 Lua 개선 전후 비교 [#2](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/2)
   - [x] (k6) 결제 후처리 중복 호출 동시성 검증 [#4](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/4)
+  - [x] (k6) 같은 멱등키 동시 요청 중복 주문 차단 검증 [#8](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/8)
 - 대기열
   - [ ] 대기열 순번 조회를 폴링에서 SSE 기반 서버 푸시로 개선
   - [ ] 주문 대기열 입장을 자리가 빌 때 즉시 처리하는 이벤트 방식으로 개선
   - [ ] 다중 인스턴스 환경에서 스케줄러 중복 실행 방지
 - 멱등성
-  - [ ] Idempotency-Key로 중복 주문 생성 요청 차단
+  - [x] Idempotency-Key로 중복 주문 생성 요청 차단 [#7](https://github.com/JammySeok/Project_GutJJeu_order-service-renew/issues/7)
 - MSA
   - [ ] 결제 서비스 재도입 후 결제 흐름을 Kafka 기반 SAGA 패턴으로 재구성
 
