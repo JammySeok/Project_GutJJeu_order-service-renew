@@ -1,6 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
+import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
 // 실행 옵션 (-e 로 전달)
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
@@ -34,7 +35,9 @@ export function setup() {
         productInfo: { productCode: 'P001', optionCode: 'OPT001', quantity: 1 },
     });
 
-    const res = http.post(`${BASE_URL}/orders`, orderPayload, params);
+    const res = http.post(`${BASE_URL}/orders`, orderPayload, {
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+    });
 
     if (res.status !== 201) {
         throw new Error(`주문 생성 실패: status=${res.status}, body=${res.body}`);

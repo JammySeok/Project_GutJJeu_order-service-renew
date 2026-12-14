@@ -2,11 +2,15 @@ package jammy.orderrenew.domain.order.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jammy.orderrenew.domain.order.model.dto.request.OrderReq;
 import jammy.orderrenew.domain.common.model.dto.BaseResponse;
+import jammy.orderrenew.domain.order.model.dto.request.OrderReq;
 import jammy.orderrenew.domain.order.model.dto.response.OrderRes;
+import jammy.orderrenew.domain.order.service.OrderIdempotencyService;
 import jammy.orderrenew.domain.order.service.OrderService;
+import jammy.orderrenew.global.exception.BusinessException;
+import jammy.orderrenew.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -15,12 +19,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Optional;
+import java.util.UUID;
+
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/orders")
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderIdempotencyService orderIdempotencyService;
 
     /*
      * 주문 요청 (POST)
@@ -39,8 +48,42 @@ public class OrderController {
         // 테스트용 유저
         Long userIdx = 1L;
 
-        // 주문 생성
-        OrderRes info = orderService.createOrder(userIdx, request);
+        // 멱등키 가져오기
+        String idempotencyKey = servletRequest.getHeader("Idempotency-Key");
+
+        // 멱등키 검증 (없거나 UUID 형식이 아니면 400)
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_IDEMPOTENCY_KEY);
+        }
+
+        try {
+            UUID.fromString(idempotencyKey);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_IDEMPOTENCY_KEY);
+        }
+
+        // 멱등키 선점 (처리 중이면 409, 이미 완료된 요청이면 저장된 응답 반환)
+        Optional<OrderRes> replay = orderIdempotencyService.start(userIdx, idempotencyKey);
+        if (replay.isPresent()) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(new BaseResponse<>("ok", replay.get()));
+        }
+
+        // 주문 생성 (실패 시 키 삭제 -> 같은 키로 재시도 가능)
+        OrderRes info;
+        try {
+            info = orderService.createOrder(userIdx, request);
+        } catch (Exception e) {
+            orderIdempotencyService.release(userIdx, idempotencyKey);
+            throw e;
+        }
+
+        // 주문 성공 -> 응답 저장 (기록에 실패해도 주문은 이미 커밋됐으므로 201 응답, 로그만 남김)
+        try {
+            orderIdempotencyService.complete(userIdx, idempotencyKey, info);
+        } catch (Exception e) {
+            log.warn("멱등키 완료 기록 실패. 주문은 생성됨. orderCode={}", info.orderCode(), e);
+        }
+
         BaseResponse<OrderRes> body = new BaseResponse<>("ok", info);
 
         // 주문 정보 응답 (CREATED)

@@ -1,6 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
+import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
 // 실행 옵션 (-e 로 전달)
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
@@ -40,12 +41,10 @@ const payload = JSON.stringify({
     productInfo: { productCode: 'P001', optionCode: 'OPT001', quantity: 1 },
 });
 
-const params = {
-    headers: { 'Content-Type': 'application/json', 'X-USERS-IDX': '1' },
-};
-
 export default function () {
-    const res = http.post(`${BASE_URL}/orders`, payload, params);
+    const res = http.post(`${BASE_URL}/orders`, payload, {
+        headers: { 'Content-Type': 'application/json', 'X-USERS-IDX': '1', 'Idempotency-Key': uuidv4() },
+    });
 
     const soldOut = res.status === 409 && res.body && res.body.includes('OUT_OF_STOCK');
 
